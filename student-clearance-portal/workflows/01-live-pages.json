@@ -1,0 +1,268 @@
+{
+  "name": "Student Clearance Portal - Live Pages",
+  "nodes": [
+    {
+      "id": "c74bd33d-c309-4a06-8d16-8b7361860d82",
+      "name": "Portal Page",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clearance-portal",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "29eb7a93-3171-414a-a701-62ce24cb5a85",
+      "name": "Load Requests",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "668d7309-a522-48d0-8520-2b3429c72750",
+      "name": "Build Portal HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Portal Page').first().json.query || {};\nconst all = $input.all().map(i => i.json).filter(r => r.reference);\nconst esc = s => String(s == null ? '' : s).replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst O = ['Library','Hostel','Department','Bursary'];\nconst key = o => o.toLowerCase() + '_status';\nconst FORM = 'https://YOUR-INSTANCE.app.n8n.cloud/form/clearance-request';\nconst DECIDE = 'https://YOUR-INSTANCE.app.n8n.cloud/webhook/clearance-decision';\nconst RULES = {Library:'Books returned, fines paid',Hostel:'Room keys returned, no damage charges',Department:'Project submitted, equipment returned',Bursary:'School fees and charges cleared'};\nconst INFO = {\n Library:{checks:['All borrowed books returned','No unpaid library fines','Library card handed in'],bring:['Student ID card','Library card'],where:'Main Library, front desk',time:'Usually same day'},\n Hostel:{checks:['Room key returned','No damage charges on the room','Room left clean and empty'],bring:['Student ID card','Room key'],where:'Hostel Warden office',time:'Usually 1 day'},\n Department:{checks:['Final-year project submitted and approved','Lab and department equipment returned','Results complete'],bring:['Bound project copy','Student ID card'],where:'Your department office',time:'Usually 2 days'},\n Bursary:{checks:['School fees fully paid','No other outstanding charges','Payment receipts verified'],bring:['Payment receipts'],where:'Bursary, Admin block',time:'Usually 1 day'}\n};\nconst cls = s => ({Approved:'approved',Pending:'pending',Declined:'declined'}[s] || 'waiting');\nconst txt = s => ({Approved:'Approved',Pending:'Awaiting review',Declined:'Declined'}[s] || 'Not started');\nconst pill = s => '<span class=\"pill ' + cls(s) + '\">' + txt(s) + '</span>';\nconst ov = r => r.overall_status === 'Cleared' ? 'cleared' : String(r.overall_status).startsWith('Declined') ? 'declined' : 'progress';\nconst ovl = {cleared:'Cleared',declined:'Declined',progress:'In progress'};\nconst view = ['student','office','overview'].includes(q.view) ? q.view : 'student';\nconst pick = O.includes(q.pick) ? q.pick : 'Library';\nconst office = O.includes(q.office) ? q.office : 'Library';\nconst m = String(q.matric || '').trim().toLowerCase();\nconst mine = m ? all.filter(r => String(r.matric_no).trim().toLowerCase() === m) : [];\nconst r0 = mine[0] || null;\nconst total = all.length;\nconst cleared = all.filter(r => ov(r) === 'cleared');\nconst declined = all.filter(r => ov(r) === 'declined');\nconst inprog = all.filter(r => ov(r) === 'progress');\nlet avg = '-';\nif (cleared.length) { const ms = cleared.map(r => new Date(r.cleared_at) - new Date(r.submitted_at)).filter(x => x > 0); if (ms.length) { const mm = ms.reduce((a,b) => a + b, 0) / ms.length / 60000; avg = mm < 60 ? Math.round(mm) + ' min' : mm < 1440 ? (mm/60).toFixed(1) + ' hrs' : (mm/1440).toFixed(1) + ' days'; } }\nconst nav = [['student','Student'],['office','Office'],['overview','Overview']].map(n => '<a href=\"?view=' + n[0] + '\"' + (view === n[0] ? ' aria-current=\"page\"' : '') + '>' + n[1] + '</a>').join('');\nlet body = '';\nif (view === 'student') {\n  const cards = O.map(n => '<a class=\"off\" href=\"?view=student&pick=' + n + (m ? '&matric=' + encodeURIComponent(q.matric) : '') + '\" aria-pressed=\"' + (pick === n) + '\"><b>' + n + '</b><small>' + esc(RULES[n]) + '</small>' + (r0 ? pill(r0[key(n)]) : '') + '</a>').join('');\n  const x = INFO[pick];\n  const li = a => '<ul>' + a.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';\n  let mineTxt = '';\n  if (r0) { mineTxt = '<div style=\"margin-top:14px\">Your status with the ' + pick + ': ' + pill(r0[key(pick)]) + '</div>'; }\n  const detail = '<section class=\"card detail\"><h2>' + pick + ' clearance</h2><p class=\"sub\">' + esc(RULES[pick]) + '</p><div class=\"cols\"><div><h4>What they check</h4>' + li(x.checks) + '</div><div><h4>What to bring</h4>' + li(x.bring) + '</div><div><h4>Where and when</h4>' + li([x.where, x.time]) + '</div></div>' + mineTxt + '</section>';\n  const left = '<section class=\"card\"><h2>Request clearance</h2><p class=\"sub\">Fill the form once. Each office reviews it in turn.</p><div class=\"row\"><a class=\"btn\" href=\"' + FORM + '\">Request clearance</a></div><hr style=\"border:0;border-top:1px solid var(--line);margin:20px 0\"><form method=\"get\"><input type=\"hidden\" name=\"view\" value=\"student\"><label for=\"lk\">Already applied? Check status by matric number</label><div class=\"row\"><input id=\"lk\" name=\"matric\" style=\"flex:1;min-width:160px\" placeholder=\"Matric number\" value=\"' + esc(q.matric || '') + '\"><button class=\"btn ghost\" type=\"submit\">Check status</button></div></form><div class=\"err\">' + (m && !r0 ? 'No clearance request found for that matric number.' : '') + '</div></section>';\n  let right;\n  if (!r0) {\n    right = '<section class=\"card\"><h2>Your clearance status</h2><p class=\"sub\">Submit a request or look one up to see live progress here.</p><div class=\"empty\">No request selected.</div></section>';\n  } else {\n    const o = ov(r0);\n    const wait = O.find(n => r0[key(n)] === 'Pending');\n    const b = '<div class=\"banner ' + o + '\"><div><strong>' + ovl[o] + '</strong><div class=\"mono\" style=\"font-size:13px\">' + esc(r0.reference) + '</div></div>' + (o === 'cleared' ? '<span>All four offices approved.</span>' : o === 'declined' ? '<a class=\"btn ghost\" href=\"' + FORM + '\">Resubmit request</a>' : '<span>Waiting on ' + esc(wait || 'the next office') + '.</span>') + '</div>';\n    const steps = O.map((n, i) => { const s = cls(r0[key(n)]); const sym = s === 'approved' ? '&#10003;' : s === 'declined' ? '&#10005;' : (i + 1); const sub = s === 'declined' ? 'Reason: ' + (r0.decline_reason || 'Not stated') : RULES[n]; return '<li><span class=\"dot ' + s + '\">' + sym + '</span><div><b>' + n + '</b><small>' + esc(sub) + '</small></div>' + pill(r0[key(n)]) + '</li>'; }).join('');\n    right = '<section class=\"card\"><h2>' + esc(r0.student_name) + '</h2><p class=\"sub\">' + esc(r0.matric_no) + ' &middot; ' + esc(r0.department) + '</p>' + b + '<ol class=\"steps\">' + steps + '</ol></section>';\n  }\n  body = '<div class=\"offices\">' + cards + '</div>' + detail + '<div class=\"grid\">' + left + right + '</div>';\n} else if (view === 'office') {\n  const k = key(office);\n  const pend = all.filter(r => r[k] === 'Pending');\n  const tabs = O.map(n => '<a class=\"tabbtn\" href=\"?view=office&office=' + n + '\" aria-pressed=\"' + (n === office) + '\">' + n + '<span class=\"n\">' + all.filter(r => r[key(n)] === 'Pending').length + '</span></a>').join('');\n  const list = pend.length ? pend.map(r => '<div class=\"req\"><div class=\"row\" style=\"justify-content:space-between\"><div><h3>' + esc(r.student_name) + ' <span class=\"mono\" style=\"font-weight:400\">' + esc(r.matric_no) + '</span></h3><p>' + esc(r.department) + ' &middot; ' + esc(r.reference) + '</p></div>' + pill('Pending') + '</div><p>Check: ' + esc(RULES[office]) + '.</p><form method=\"get\" action=\"' + DECIDE + '\"><input type=\"hidden\" name=\"key\" value=\"' + esc(q.key || '') + '\"><input type=\"hidden\" name=\"reference\" value=\"' + esc(r.reference) + '\"><input type=\"hidden\" name=\"office\" value=\"' + office + '\"><label>Reason if declining</label><textarea name=\"reason\" placeholder=\"e.g. Outstanding balance of N45,000\"></textarea><div class=\"row\" style=\"margin-top:10px\"><button class=\"btn ok\" name=\"decision\" value=\"approve\" type=\"submit\">Approve</button><button class=\"btn bad\" name=\"decision\" value=\"decline\" type=\"submit\">Decline</button></div></form></div>').join('') : '<div class=\"empty\">Nothing waiting for the ' + esc(office) + ' office.</div>';\n  body = '<section class=\"card\"><h2>Office desk</h2><p class=\"sub\">Approve or decline each request. The student sees your decision straight away, and an approval sends the request to the next office.</p><div class=\"tabs\">' + tabs + '</div>' + list + '<p class=\"note\">Approved so far: ' + all.filter(r => r[k] === 'Approved').length + '. Declined: ' + all.filter(r => r[k] === 'Declined').length + '.</p></section>';\n} else {\n  const stats = '<div class=\"stats\"><div class=\"stat\"><b>' + total + '</b><span>Total requests</span></div><div class=\"stat\"><b>' + cleared.length + '</b><span>Fully cleared</span></div><div class=\"stat\"><b>' + inprog.length + '</b><span>In progress</span></div><div class=\"stat\"><b>' + avg + '</b><span>Avg clearance time</span></div></div>';\n  const rows = all.map(r => '<tr><td>' + esc(r.student_name) + '</td><td class=\"mono\">' + esc(r.matric_no) + '</td><td>' + esc(r.department) + '</td><td><div class=\"dots\">' + O.map(n => '<i class=\"' + cls(r[key(n)]) + '\" title=\"' + n + ': ' + txt(r[key(n)]) + '\"></i>').join('') + '</div></td><td><span class=\"pill ' + (ov(r) === 'cleared' ? 'cleared' : ov(r) === 'declined' ? 'declined' : 'progress') + '\">' + ovl[ov(r)] + '</span></td></tr>').join('');\n  body = stats + '<section class=\"card\"><h2>All clearance requests</h2><p class=\"sub\">Dots show Library, Hostel, Department, Bursary in order.</p><div class=\"scroll\">' + (all.length ? '<table><tr><th>Student</th><th>Matric</th><th>Department</th><th>Progress</th><th>Status</th></tr>' + rows + '</table>' : '<div class=\"empty\">No requests yet.</div>') + '</div></section>';\n}\nconst css = ':root{--bg:#f3f6fa;--surface:#fff;--ink:#14213a;--muted:#5b6b85;--line:#dbe3ee;--accent:#1f4fd8;--accent-ink:#fff;--accent-soft:#e6edfd;--ok:#17794a;--ok-soft:#dff3e8;--warn:#9a6200;--warn-soft:#fdf0d2;--bad:#b4261f;--bad-soft:#fbe3e1;--idle:#8896ad;--idle-soft:#eaeff6;--fb:Inter,system-ui,-apple-system,Segoe UI,sans-serif;--fh:Space Grotesk,Inter,system-ui,sans-serif}@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--surface:#16213a;--ink:#e8eefb;--muted:#9db0cf;--line:#2a3a5c;--accent:#7ea2ff;--accent-ink:#0b1530;--accent-soft:#1c2c55;--ok:#5fd79b;--ok-soft:#15392b;--warn:#f3c466;--warn-soft:#3b2f12;--bad:#ff8f87;--bad-soft:#3d1c1a;--idle:#8da0c0;--idle-soft:#1d2a47}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--fb);padding:0 16px 48px}.wrap{max-width:1040px;margin:0 auto}header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:20px 0 14px}.brand h1{font:700 22px/1.2 var(--fh);margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:13px}.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ok);background:var(--ok-soft);padding:3px 8px;border-radius:99px;margin-left:8px;vertical-align:2px}nav{display:flex;gap:4px;background:var(--idle-soft);padding:4px;border-radius:10px}nav a{padding:8px 14px;border-radius:7px;color:var(--muted);text-decoration:none;font-weight:500;font-size:14px}nav a[aria-current=page]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,33,58,.12)}.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 22px;font-size:13px;color:var(--muted)}.flow .node{background:var(--surface);border:1px solid var(--line);padding:4px 10px;border-radius:99px;color:var(--ink);font-weight:500}.flow .arr{color:var(--idle)}.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.card h2{font:700 17px/1.3 var(--fh);margin:0 0 4px}.sub{color:var(--muted);margin:0 0 16px;font-size:13.5px}label{display:block;font-size:13px;font-weight:500;margin:12px 0 4px}input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}textarea{resize:vertical;min-height:64px}button,.btn{font:inherit;font-weight:600;border-radius:8px;border:1px solid transparent;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-block}.btn{background:var(--accent);color:var(--accent-ink)}.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}.btn.ok{background:var(--ok);color:#fff}.btn.bad{background:transparent;color:var(--bad);border-color:var(--bad)}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap}.pill.approved,.pill.cleared{background:var(--ok-soft);color:var(--ok)}.pill.pending,.pill.progress{background:var(--warn-soft);color:var(--warn)}.pill.declined{background:var(--bad-soft);color:var(--bad)}.pill.waiting{background:var(--idle-soft);color:var(--idle)}.steps{list-style:none;margin:16px 0 0;padding:0}.steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.steps li:first-child{border-top:0}.dot{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--idle-soft);color:var(--idle)}.dot.approved{background:var(--ok);color:#fff}.dot.pending{background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn)}.dot.declined{background:var(--bad);color:#fff}.steps b{display:block;font-weight:600}.steps small{color:var(--muted)}.banner{border-radius:10px;padding:14px 16px;margin:0 0 4px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.banner.cleared{background:var(--ok-soft);color:var(--ok)}.banner.declined{background:var(--bad-soft);color:var(--bad)}.banner.progress{background:var(--warn-soft);color:var(--warn)}.banner strong{font:700 16px var(--fh)}.mono{font-variant-numeric:tabular-nums;letter-spacing:.02em}.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.tabbtn{background:var(--idle-soft);color:var(--muted);padding:8px 12px;font-size:14px;border-radius:8px;text-decoration:none;font-weight:600}.tabbtn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}.tabbtn .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.25);font-size:12px;text-align:center}.req{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px;display:grid;gap:10px}.req h3{margin:0;font-size:15px}.req p{margin:0;color:var(--muted);font-size:13px}.empty{color:var(--muted);padding:18px 0;text-align:center;font-size:14px}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.stat b{display:block;font:700 28px/1.1 var(--fh)}.stat span{color:var(--muted);font-size:13px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}.dots{display:flex;gap:5px}.dots i{width:12px;height:12px;border-radius:50%;background:var(--idle-soft);border:1px solid var(--line)}.dots i.approved{background:var(--ok);border-color:var(--ok)}.dots i.pending{background:var(--warn);border-color:var(--warn)}.dots i.declined{background:var(--bad);border-color:var(--bad)}.offices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}@media (max-width:760px){.offices{grid-template-columns:repeat(2,minmax(0,1fr))}}.off{text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:6px;text-decoration:none}.off:hover{border-color:var(--accent)}.off[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 0 0 3px var(--accent)}.off b{font:700 16px var(--fh)}.off small{color:var(--muted);font-size:12.5px;line-height:1.35}.detail{margin-bottom:20px}.detail ul{margin:8px 0 0;padding-left:18px}.detail .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:12px}@media (max-width:760px){.detail .cols{grid-template-columns:minmax(0,1fr)}}.detail h4{margin:0;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}.note{font-size:12.5px;color:var(--muted);margin-top:14px}.err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}';\nconst flow = ['Student form','Library','Hostel','Department','Bursary','Student notified'].map(n => '<span class=\"node\">' + n + '</span>').join('<span class=\"arr\">&rarr;</span>');\nconst html = '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Clearance Portal</title><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap\"><style>' + css + '</style></head><body><div class=\"wrap\"><header><div class=\"brand\"><h1>Final-Year Clearance Portal<span class=\"tag\">Live</span></h1><p>One request, four digital sign-offs: Library, Hostel, Department, Bursary.</p></div><nav>' + nav + '</nav></header><div class=\"flow\">' + flow + '</div><main>' + body + '</main></div></body></html>';\nreturn [{ json: { html } }];"
+      }
+    },
+    {
+      "id": "4886e9f0-1d16-4901-b590-883eed4f16b0",
+      "name": "Send Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ffb1564a-8288-449b-8672-2980ab4cf728",
+      "name": "Office Key Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.query.view !== 'office' || $json.query.key === 'YOUR_OFFICE_KEY' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "17437afc-dca4-4d8d-b77e-5ec073798f17",
+      "name": "Redirect To Student",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "redirectURL": "https://YOUR-INSTANCE.app.n8n.cloud/webhook/clearance-portal?view=student",
+        "respondWith": "redirect"
+      }
+    },
+    {
+      "id": "e43b8673-8295-4574-bdae-0479423a60aa",
+      "name": "Hide Office Tab",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const q = $('Portal Page').first().json.query || {};\nlet html = $input.first().json.html;\nhtml = html.split('https://YOUR-INSTANCE.app.n8n.cloud/form/clearance-request').join('https://YOUR-INSTANCE.app.n8n.cloud/form/YOUR_FORM_WEBHOOK_ID');\nhtml = html.replace(/<a href=\"\\?view=office\"[^>]*>Office<\\/a>/, '');\nif (q.view === 'office') {\n  html = html.split('?view=office&office=').join('?view=office&key=' + encodeURIComponent(q.key || '') + '&office=');\n  html = html.replace(/<nav>[\\s\\S]*?<\\/nav>/, '');\n  html = html.replace(/<div class=\"flow\">[\\s\\S]*?<\\/div><main>/, '<main>');\n  html = html.replace('Final-Year Clearance Portal<span class=\"tag\">Live</span>', 'Clearance Office Portal<span class=\"tag\">Office</span>');\n  html = html.replace('One request, four digital sign-offs: Library, Hostel, Department, Bursary.', 'Approve or decline student clearance requests for your office.');\n  html = html.replace('<title>Clearance Portal</title>', '<title>Clearance Office Portal</title>');\n}\nreturn [{ json: { html } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8c8f4bf4-0735-426b-81b2-43577f403793",
+      "name": "Key Only Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -400,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "k2",
+              "leftValue": "={{ $json.query.key === 'YOUR_OFFICE_KEY' && !$json.query.view }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "22c7ce37-1bfe-4f4b-ae87-57c30bd4a926",
+      "name": "Redirect To Office",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -200,
+        -200
+      ],
+      "parameters": {
+        "redirectURL": "https://YOUR-INSTANCE.app.n8n.cloud/webhook/clearance-portal?view=office&office=Library&key=YOUR_OFFICE_KEY",
+        "respondWith": "redirect"
+      }
+    }
+  ],
+  "connections": {
+    "Load Requests": {
+      "main": [
+        [
+          {
+            "node": "Build Portal HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Office Key Check": {
+      "main": [
+        [
+          {
+            "node": "Load Requests",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redirect To Student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Portal HTML": {
+      "main": [
+        [
+          {
+            "node": "Hide Office Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hide Office Tab": {
+      "main": [
+        [
+          {
+            "node": "Send Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Portal Page": {
+      "main": [
+        [
+          {
+            "node": "Key Only Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key Only Link?": {
+      "main": [
+        [
+          {
+            "node": "Redirect To Office",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Office Key Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

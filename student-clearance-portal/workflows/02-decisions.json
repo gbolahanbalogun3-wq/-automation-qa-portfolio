@@ -1,0 +1,298 @@
+{
+  "name": "Student Clearance Portal - Decisions",
+  "nodes": [
+    {
+      "id": "2fe8d69b-1357-485e-b2c4-0effbba346de",
+      "name": "Decision Link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clearance-decision",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "e889d1ea-1db2-48bf-ab3a-d88d49bf0573",
+      "name": "Valid Key?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.query.key === \"YOUR_OFFICE_KEY\" }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "53f4451f-af72-44fc-9d6c-235fd8ad21af",
+      "name": "Get Request",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $json.query.reference }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "60a0fb6f-cec5-4b46-951a-0be5342fad57",
+      "name": "Decision Compute",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const q = $('Decision Link').first().json.query || {};\nconst row = $input.first().json || {};\nconst O = ['Library','Hostel','Department','Bursary'];\nconst k = o => o.toLowerCase() + '_status';\nconst office = O.includes(q.office) ? q.office : 'Library';\nconst out = { reference: row.reference || '', office: office, library_status: row.library_status || '', hostel_status: row.hostel_status || '', department_status: row.department_status || '', bursary_status: row.bursary_status || '', overall_status: row.overall_status || '', decline_reason: row.decline_reason || '', cleared_at: row.cleared_at || '' };\nif (row.reference && row[k(office)] === 'Pending') {\n  if (q.decision === 'approve') {\n    out[k(office)] = 'Approved';\n    const i = O.indexOf(office);\n    if (i < 3) { out[k(O[i + 1])] = 'Pending'; } else { out.overall_status = 'Cleared'; out.cleared_at = new Date().toISOString(); }\n  } else if (q.decision === 'decline') {\n    out[k(office)] = 'Declined';\n    out.overall_status = 'Declined by ' + office;\n    out.decline_reason = String(q.reason || 'No reason given').slice(0, 300);\n  }\n}\nreturn [{ json: out }];"
+      }
+    },
+    {
+      "id": "6d88ed2a-65de-40f5-8f1e-8de6e0e96df4",
+      "name": "Update Request",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "reference",
+              "condition": "eq",
+              "keyValue": "={{ $json.reference }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "library_status": "={{ $json.library_status }}",
+            "hostel_status": "={{ $json.hostel_status }}",
+            "department_status": "={{ $json.department_status }}",
+            "bursary_status": "={{ $json.bursary_status }}",
+            "overall_status": "={{ $json.overall_status }}",
+            "decline_reason": "={{ $json.decline_reason }}",
+            "cleared_at": "={{ $json.cleared_at }}"
+          },
+          "schema": [
+            {
+              "id": "library_status",
+              "displayName": "library_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hostel_status",
+              "displayName": "hostel_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "department_status",
+              "displayName": "department_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bursary_status",
+              "displayName": "bursary_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "overall_status",
+              "displayName": "overall_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decline_reason",
+              "displayName": "decline_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cleared_at",
+              "displayName": "cleared_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bc8ecdd7-ec9a-457a-825a-44f859d0458f",
+      "name": "Back To Desk",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ \"https://YOUR-INSTANCE.app.n8n.cloud/webhook/clearance-portal?view=office&key=YOUR_OFFICE_KEY&office=\" + $(\"Decision Compute\").first().json.office }}"
+      }
+    },
+    {
+      "id": "40c07c58-ac4c-441b-91b0-9f69e60051cc",
+      "name": "Denied",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "https://YOUR-INSTANCE.app.n8n.cloud/webhook/clearance-portal?view=student"
+      }
+    }
+  ],
+  "connections": {
+    "Decision Link": {
+      "main": [
+        [
+          {
+            "node": "Valid Key?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Key?": {
+      "main": [
+        [
+          {
+            "node": "Get Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Request": {
+      "main": [
+        [
+          {
+            "node": "Decision Compute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision Compute": {
+      "main": [
+        [
+          {
+            "node": "Update Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Request": {
+      "main": [
+        [
+          {
+            "node": "Back To Desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

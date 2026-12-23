@@ -1,0 +1,729 @@
+{
+ "name": "Student Clearance Portal (starter)",
+ "nodes": [
+  {
+   "id": "a375de2a-88a8-4fb9-bc33-2e283e5cecce",
+   "name": "Clearance Request",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "clearance-request",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "webhookId": "8276fadd-a1d6-4675-be8e-606da76e1cfa"
+  },
+  {
+   "id": "aedb24cc-cc53-428f-9747-c7e94ba463ed",
+   "name": "Validate & Create Record",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    300
+   ],
+   "parameters": {
+    "jsCode": "// Validate the request and create the clearance record.\nconst b = $json.body || {};\nconst required = ['name','matric','department','email'];\nconst missing = required.filter(k => !b[k] || String(b[k]).trim() === '');\nif (missing.length) {\n  return [{ json: { valid: false, error: 'Missing fields: ' + missing.join(', ') } }];\n}\n// EDIT THESE: one officer email per office (use your own addresses for testing)\nconst officers = {\n  library:    'library.officer@yourschool.edu',\n  hostel:     'hostel.officer@yourschool.edu',\n  department: 'department.officer@yourschool.edu',\n  bursary:    'bursary.officer@yourschool.edu'\n};\nconst id = 'CLR-' + new Date().getFullYear() + '-' + Math.random().toString(36).slice(2, 8).toUpperCase();\nreturn [{ json: {\n  valid: true, clearanceId: id,\n  name: b.name, matric: b.matric, department: b.department, email: b.email,\n  officers, submittedAt: new Date().toISOString()\n}}];"
+   }
+  },
+  {
+   "id": "346259a4-2999-414b-8ce6-0eb31886163e",
+   "name": "Valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "83721916-1cd0-4791-9548-3c5f0b66493f",
+       "leftValue": "={{ $json.valid }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "26945c98-1893-4d66-8f37-1146153ffd34",
+   "name": "Reject Bad Request",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    660,
+    480
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: false, error: $json.error } }}",
+    "options": {
+     "responseCode": 400
+    }
+   }
+  },
+  {
+   "id": "7b16b89d-6180-46a7-b1c0-c20f37554ede",
+   "name": "Acknowledge Student",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    660,
+    200
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: true, clearanceId: $json.clearanceId, message: 'Request received. Check your email for updates.' } }}",
+    "options": {}
+   }
+  },
+  {
+   "id": "8eb3bc6f-ba90-4151-99d9-5e0f31a2039f",
+   "name": "Email Library Officer",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    880,
+    300
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.officers.library }}",
+    "subject": "=Clearance request {{ $('Validate & Create Record').item.json.clearanceId }} for {{ $('Validate & Create Record').item.json.name }}",
+    "emailFormat": "html",
+    "html": "<p>Student: <b>{{ $('Validate & Create Record').item.json.name }}</b> ({{ $('Validate & Create Record').item.json.matric }}), {{ $('Validate & Create Record').item.json.department }}</p><p>Please check the student against Library records and choose:</p><p><a href=\"{{ $execution.resumeUrl }}?decision=approved\">APPROVE</a> &nbsp;|&nbsp; <a href=\"{{ $execution.resumeUrl }}?decision=rejected\">REJECT</a></p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "50b2897e-2942-4cde-99b8-7e36870e8e69",
+   "name": "Wait for Library",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    1100,
+    300
+   ],
+   "parameters": {
+    "resume": "webhook",
+    "httpMethod": "GET",
+    "options": {}
+   },
+   "webhookId": "93caa641-9bf5-407c-8adb-9c0dbea98af6"
+  },
+  {
+   "id": "85e991b2-d713-4786-b999-7f05833099cb",
+   "name": "Library Approved?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1320,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "c6eee060-bc43-4e2a-9188-3e1535860e44",
+       "leftValue": "={{ $json.query.decision }}",
+       "rightValue": "approved",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "d85bb040-df80-4d3e-9495-6b5a8f5a6e62",
+   "name": "Notify Student: Library Rejected",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    1320,
+    560
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.email }}",
+    "subject": "=Clearance {{ $('Validate & Create Record').item.json.clearanceId }}: Library did not approve",
+    "emailFormat": "html",
+    "html": "<p>Hello {{ $('Validate & Create Record').item.json.name }},</p><p>The <b>Library</b> office did not approve your clearance request. Please visit or contact them to resolve this, then submit a new request.</p><p>Reference: {{ $('Validate & Create Record').item.json.clearanceId }}</p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "c16e0326-29b0-425c-b7b8-ed92f5edb842",
+   "name": "Email Hostel Officer",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    1580,
+    300
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.officers.hostel }}",
+    "subject": "=Clearance request {{ $('Validate & Create Record').item.json.clearanceId }} for {{ $('Validate & Create Record').item.json.name }}",
+    "emailFormat": "html",
+    "html": "<p>Student: <b>{{ $('Validate & Create Record').item.json.name }}</b> ({{ $('Validate & Create Record').item.json.matric }}), {{ $('Validate & Create Record').item.json.department }}</p><p>Please check the student against Hostel records and choose:</p><p><a href=\"{{ $execution.resumeUrl }}?decision=approved\">APPROVE</a> &nbsp;|&nbsp; <a href=\"{{ $execution.resumeUrl }}?decision=rejected\">REJECT</a></p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "87ed4717-5740-42b4-b42b-788d55cbf467",
+   "name": "Wait for Hostel",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    1800,
+    300
+   ],
+   "parameters": {
+    "resume": "webhook",
+    "httpMethod": "GET",
+    "options": {}
+   },
+   "webhookId": "73f506c5-9664-4914-a8bb-fc5b2f2369df"
+  },
+  {
+   "id": "1f42efcd-7e4f-47b9-b978-4bd6d1cb91df",
+   "name": "Hostel Approved?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2020,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "004e6ee6-153f-4060-8c7a-26e14d6500e1",
+       "leftValue": "={{ $json.query.decision }}",
+       "rightValue": "approved",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "7669e717-5f15-438c-a3e2-931d4f6116f4",
+   "name": "Notify Student: Hostel Rejected",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    2020,
+    560
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.email }}",
+    "subject": "=Clearance {{ $('Validate & Create Record').item.json.clearanceId }}: Hostel did not approve",
+    "emailFormat": "html",
+    "html": "<p>Hello {{ $('Validate & Create Record').item.json.name }},</p><p>The <b>Hostel</b> office did not approve your clearance request. Please visit or contact them to resolve this, then submit a new request.</p><p>Reference: {{ $('Validate & Create Record').item.json.clearanceId }}</p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "3a8bcfc8-18ea-4d18-9fd6-bb6dc6236be6",
+   "name": "Email Department Officer",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    2280,
+    300
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.officers.department }}",
+    "subject": "=Clearance request {{ $('Validate & Create Record').item.json.clearanceId }} for {{ $('Validate & Create Record').item.json.name }}",
+    "emailFormat": "html",
+    "html": "<p>Student: <b>{{ $('Validate & Create Record').item.json.name }}</b> ({{ $('Validate & Create Record').item.json.matric }}), {{ $('Validate & Create Record').item.json.department }}</p><p>Please check the student against Department records and choose:</p><p><a href=\"{{ $execution.resumeUrl }}?decision=approved\">APPROVE</a> &nbsp;|&nbsp; <a href=\"{{ $execution.resumeUrl }}?decision=rejected\">REJECT</a></p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "cca079c5-825f-4468-92f6-02ac9cbb85aa",
+   "name": "Wait for Department",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    2500,
+    300
+   ],
+   "parameters": {
+    "resume": "webhook",
+    "httpMethod": "GET",
+    "options": {}
+   },
+   "webhookId": "7c2d16dc-3d95-4730-bf4a-0f388a495ab8"
+  },
+  {
+   "id": "07a59c35-8618-4468-9811-426b09ba6d80",
+   "name": "Department Approved?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2720,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "9810587b-3b7f-4d5a-a2f5-3a21db8f1156",
+       "leftValue": "={{ $json.query.decision }}",
+       "rightValue": "approved",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "94fdbf5e-5ede-4170-ad61-08dca8ff166e",
+   "name": "Notify Student: Department Rejected",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    2720,
+    560
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.email }}",
+    "subject": "=Clearance {{ $('Validate & Create Record').item.json.clearanceId }}: Department did not approve",
+    "emailFormat": "html",
+    "html": "<p>Hello {{ $('Validate & Create Record').item.json.name }},</p><p>The <b>Department</b> office did not approve your clearance request. Please visit or contact them to resolve this, then submit a new request.</p><p>Reference: {{ $('Validate & Create Record').item.json.clearanceId }}</p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "454f3b41-7430-4c0c-a0ee-47a6726406c9",
+   "name": "Email Bursary Officer",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    2980,
+    300
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.officers.bursary }}",
+    "subject": "=Clearance request {{ $('Validate & Create Record').item.json.clearanceId }} for {{ $('Validate & Create Record').item.json.name }}",
+    "emailFormat": "html",
+    "html": "<p>Student: <b>{{ $('Validate & Create Record').item.json.name }}</b> ({{ $('Validate & Create Record').item.json.matric }}), {{ $('Validate & Create Record').item.json.department }}</p><p>Please check the student against Bursary records and choose:</p><p><a href=\"{{ $execution.resumeUrl }}?decision=approved\">APPROVE</a> &nbsp;|&nbsp; <a href=\"{{ $execution.resumeUrl }}?decision=rejected\">REJECT</a></p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "b1452175-9b0e-48cc-afdd-7386076a123e",
+   "name": "Wait for Bursary",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    3200,
+    300
+   ],
+   "parameters": {
+    "resume": "webhook",
+    "httpMethod": "GET",
+    "options": {}
+   },
+   "webhookId": "190ecec2-b361-44f0-b29d-d3f9986886c8"
+  },
+  {
+   "id": "12927de9-1d1b-424b-8fa8-df31d6b22703",
+   "name": "Bursary Approved?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3420,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "26fc7fff-25a0-461c-b628-dfaf4741fced",
+       "leftValue": "={{ $json.query.decision }}",
+       "rightValue": "approved",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "a78519c7-fb3e-49bc-be83-2da757cfd192",
+   "name": "Notify Student: Bursary Rejected",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    3420,
+    560
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.email }}",
+    "subject": "=Clearance {{ $('Validate & Create Record').item.json.clearanceId }}: Bursary did not approve",
+    "emailFormat": "html",
+    "html": "<p>Hello {{ $('Validate & Create Record').item.json.name }},</p><p>The <b>Bursary</b> office did not approve your clearance request. Please visit or contact them to resolve this, then submit a new request.</p><p>Reference: {{ $('Validate & Create Record').item.json.clearanceId }}</p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  },
+  {
+   "id": "69dc42d5-72b9-47d9-a398-8e5e82bfd8c6",
+   "name": "Notify Student: Cleared",
+   "type": "n8n-nodes-base.emailSend",
+   "typeVersion": 2.1,
+   "position": [
+    3680,
+    300
+   ],
+   "parameters": {
+    "fromEmail": "clearance@yourschool.edu",
+    "toEmail": "={{ $('Validate & Create Record').item.json.email }}",
+    "subject": "=You are cleared: {{ $('Validate & Create Record').item.json.clearanceId }}",
+    "emailFormat": "html",
+    "html": "<p>Hello {{ $('Validate & Create Record').item.json.name }},</p><p>Congratulations. The Library, Hostel, Department and Bursary have all approved your clearance.</p><p><b>Clearance ID: {{ $('Validate & Create Record').item.json.clearanceId }}</b></p><p>Keep this email as your proof of clearance.</p>",
+    "options": {}
+   },
+   "credentials": {
+    "smtp": {
+     "id": "",
+     "name": "SMTP account (choose yours)"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Clearance Request": {
+   "main": [
+    [
+     {
+      "node": "Validate & Create Record",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate & Create Record": {
+   "main": [
+    [
+     {
+      "node": "Valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Valid?": {
+   "main": [
+    [
+     {
+      "node": "Acknowledge Student",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject Bad Request",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Acknowledge Student": {
+   "main": [
+    [
+     {
+      "node": "Email Library Officer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email Library Officer": {
+   "main": [
+    [
+     {
+      "node": "Wait for Library",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Wait for Library": {
+   "main": [
+    [
+     {
+      "node": "Library Approved?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Library Approved?": {
+   "main": [
+    [
+     {
+      "node": "Email Hostel Officer",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Notify Student: Library Rejected",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email Hostel Officer": {
+   "main": [
+    [
+     {
+      "node": "Wait for Hostel",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Wait for Hostel": {
+   "main": [
+    [
+     {
+      "node": "Hostel Approved?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Hostel Approved?": {
+   "main": [
+    [
+     {
+      "node": "Email Department Officer",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Notify Student: Hostel Rejected",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email Department Officer": {
+   "main": [
+    [
+     {
+      "node": "Wait for Department",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Wait for Department": {
+   "main": [
+    [
+     {
+      "node": "Department Approved?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Department Approved?": {
+   "main": [
+    [
+     {
+      "node": "Email Bursary Officer",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Notify Student: Department Rejected",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email Bursary Officer": {
+   "main": [
+    [
+     {
+      "node": "Wait for Bursary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Wait for Bursary": {
+   "main": [
+    [
+     {
+      "node": "Bursary Approved?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Bursary Approved?": {
+   "main": [
+    [
+     {
+      "node": "Notify Student: Cleared",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Notify Student: Bursary Rejected",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}
