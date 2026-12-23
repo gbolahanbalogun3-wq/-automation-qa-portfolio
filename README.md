@@ -1,6 +1,6 @@
 # Automation & QA Portfolio
 
-Hi, I'm **Zainab Audu**, a QA engineer who builds workflow automations and test tooling. This repo collects projects I have designed, built and run.
+Hi, I'm **Balogun Abdullateef G**, a QA engineer who builds workflow automations and test tooling. This repo collects projects I have designed, built and run.
 
 | Project | What it shows | Tools |
 |---|---|---|
